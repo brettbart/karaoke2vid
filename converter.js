@@ -11,8 +11,14 @@ let ffmpegPath, ffprobePath;
 function init() {
   ffmpegPath = require('ffmpeg-static');
   ffprobePath = require('ffprobe-static').path;
-  if (!ffmpegPath || !ffprobePath) {
-    throw new Error('ffmpeg/ffprobe binaries missing (npm install should have fetched them)');
+  // In a packaged Electron app, native binaries are unpacked from the asar into
+  // app.asar.unpacked/, but ffmpeg-static/ffprobe-static resolve __dirname inside
+  // app.asar itself, which child_process.spawn cannot execute. Rewrite the path.
+  const unpack = (p) => (p && p.includes('app.asar') ? p.replace('app.asar', 'app.asar.unpacked') : p);
+  ffmpegPath = unpack(ffmpegPath);
+  ffprobePath = unpack(ffprobePath);
+  if (!ffmpegPath || !ffprobePath || !fs.existsSync(ffmpegPath) || !fs.existsSync(ffprobePath)) {
+    throw new Error('ffmpeg/ffprobe binaries missing:\n  ' + ffmpegPath + '\n  ' + ffprobePath);
   }
 }
 
