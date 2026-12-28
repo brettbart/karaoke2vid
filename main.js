@@ -76,7 +76,10 @@ app.on('window-all-closed', () => {
 });
 
 ipcMain.handle('pick-dir', async () => {
-  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+  const r = await dialog.showOpenDialog(win, {
+    properties: ['openDirectory'],
+    defaultPath: app.getPath('downloads'),
+  });
   return r.canceled ? null : r.filePaths[0];
 });
 
