@@ -6,10 +6,26 @@ if (process.platform === 'linux') {
   process.env.ELECTRON_DISABLE_SANDBOX = '1';
 }
 
-const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
-const path = require('path');
 const fs = require('fs');
+const path = require('path');
+const os = require('os');
+
+// Packaged GUI apps show no console on Windows, so any startup error vanishes.
+// Log it to a file so it's diagnosable.
+const LOGFILE = path.join(os.homedir(), '.karaoke2vid-error.log');
+function log(msg) {
+  try { fs.appendFileSync(LOGFILE, `${new Date().toISOString()} ${msg}\n`); } catch (e) { /* ignore */ }
+}
+process.on('uncaughtException', (err) => log(`UNCAUGHT: ${err && err.stack ? err.stack : err}`));
+process.on('unhandledRejection', (r) => log(`UNHANDLED_REJECTION: ${r && r.stack ? r.stack : r}`));
+log('=== karaoke2vid main.js started ===');
+
+const { app, BrowserWindow, ipcMain, dialog, Menu } = require('electron');
 const { init, scan, convert, outNameFor } = require('./converter');
+
+// No 3D/video rendering here — hardware acceleration only invites GPU crashes
+// (especially inside VMs), so disable it.
+app.disableHardwareAcceleration();
 
 // Belt-and-suspenders on top of the env var above (harmless elsewhere).
 if (process.platform === 'linux') {
@@ -33,13 +49,18 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+  win.webContents.on('did-fail-load', (_e, code, desc) => log(`DID_FAIL_LOAD: ${code} ${desc}`));
   win.loadFile('index.html');
+  log('window created, loading index.html');
 }
 
 app.whenReady().then(() => {
+  log('app ready');
   try {
     init();
+    log('init() ok');
   } catch (err) {
+    log(`INIT FAILED: ${err.message}`);
     dialog.showErrorBox('karaoke2vid', `ffmpeg/ffprobe failed to load:\n${err.message}`);
   }
   // No menu bar on Windows/Linux (keep the app menu on macOS for copy/paste/quit).
@@ -88,7 +109,6 @@ ipcMain.on('start', async (_e, cfg) => {
     let done = 0;
     let failed = 0;
     let currentName = '';
-    const start = Date.now();
     const recent = []; // completion wall-times for ETA
 
     send('progress', { total, done, failed, skipped, current: '', eta: null, running: true });
